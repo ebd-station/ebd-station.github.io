@@ -52,7 +52,7 @@
    - m=quet        Quét: với từng mục, dùng tay cầm đã nhớ, mở thư mục năm › tháng THEO TÊN, tìm file đúng ngày, rồi chuyển RIÊNG file đó về QLTB.
    Không có máy chủ nào ở đây: mọi thao tác đọc thư mục/tệp diễn ra trong trình duyệt của bạn, không có gì được tải lên mạng. */
 (function() {
-  var PHIEN_BAN = "2.6";
+  var PHIEN_BAN = "2.8";
   // Chỉ gửi tệp về trang của Google Apps Script (hoặc máy chạy thử) — không gửi cho bất kỳ trang nào khác
   var ORIGIN_HOP_LE = /^(https:\/\/[a-z0-9.-]+\.googleusercontent\.com|https:\/\/script\.google\.com|https:\/\/[a-z0-9.-]+\.google\.com|https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
   var $ = function(id) { return document.getElementById(id); };
@@ -444,10 +444,23 @@
   // ---- Chế độ m=vo (2.4): TRANG VỎ — chính trang này là trang cấp cao nhất, QLTB chạy trong khung bên trong.
   // Nhờ vậy việc đọc thư mục diễn ra ngay ở đây (cùng nơi đã lưu "tay cầm" thư mục): KHÔNG cần cửa sổ bật lên,
   // KHÔNG phải bấm nút sau mỗi lần tải lại trang. QLTB trong khung sẽ tự chào sang đây để bắt tay.
+  // Mã mở QLTB (k): mã hoá mã triển khai để trên thanh địa chỉ không hiện chữ "script.google.com". Phải khớp bcVoMa_ trong QLTB và index.html.
+  function giaiMaVo(k) {
+    try {
+      if (!k) return "";
+      var dev = /\.d$/.test(k), b = k.replace(/\.d$/, "").replace(/-/g, "+").replace(/_/g, "/");
+      while (b.length % 4) b += "=";
+      var id = atob(b).split("").reverse().join("");
+      return /^[A-Za-z0-9_\-]{20,}$/.test(id) ? "https://script.google.com/macros/s/" + id + "/" + (dev ? "dev" : "exec") : "";
+    } catch (e) { return ""; }
+  }
   function cheDoVo() {
-    var KHOA = "qltb_vo_url", u = String(tham.u || "");
+    var KHOA = "qltb_vo_url", u = String(tham.u || "") || giaiMaVo(String(tham.k || ""));
     if (/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_\-]{20,}\/(exec|dev)(\?.*)?$/.test(u)) { try { localStorage.setItem(KHOA, u); } catch (e) {} }
     else { u = ""; try { u = localStorage.getItem(KHOA) || ""; } catch (e2) { u = ""; } }
+    // Đã lưu/lấy xong địa chỉ QLTB: xoá tham số "u" (chứa link script.google.com thật) khỏi thanh địa chỉ ngay, để
+    // không ai nhìn thấy link đó dù chỉ thoáng qua. Lần tải lại sau vẫn dùng được nhờ địa chỉ đã lưu ở localStorage.
+    if (tham.u || tham.k || tham._r) { try { history.replaceState(null, "", location.pathname + location.search + "#m=vo"); } catch (e3) {} }
     document.body.classList.add("vo");
     $("nut").style.display = "none";
     $("tieu").textContent = "Theo dõi thư mục";

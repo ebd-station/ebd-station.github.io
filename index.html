@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QLTB — Trạm biến áp</title>
 <style>
-  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; color:#334; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; color:#334; padding:0 16px; }
   a { font-weight:600; }
 </style>
 </head>
@@ -14,27 +14,40 @@
 <script>
 /* Lối vào ngắn của QLTB: mở https://<tên>.github.io/ là tự chuyển sang trang vỏ (chon-tep.html#m=vo).
    Trang vỏ mở QLTB trong khung và tự theo dõi thư mục, không cần cửa sổ bật lên.
-   ===> CHỈ CẦN SỬA MỘT DÒNG DƯỚI ĐÂY: dán địa chỉ ứng dụng QLTB (kết thúc bằng /exec) vào giữa hai dấu ngoặc kép. <=== */
-var DIA_CHI_QLTB = "https://script.google.com/macros/s/AKfycbyL4vPOCKy_X58SkW7Q6u71MU-S_6Ukkfr9ah5yC63z7W_7Uys_tf_3TuLB5WHOgLniRQ/exec";
-/* Để trống cũng được: trang vỏ dùng địa chỉ đã nhớ trên máy (máy nào đã từng mở link trang vỏ đầy đủ thì mở được). */
+   ===> CHỈ CẦN SỬA MỘT DÒNG DƯỚI ĐÂY: MÃ MỞ QLTB (lấy ở QLTB → ⚙️ → 🔟, phần sau "k=" của địa chỉ trang vỏ).
+        Dán địa chỉ đầy đủ của ứng dụng cũng được, nhưng khi đó ai xem mã nguồn trang này sẽ thấy địa chỉ đó. <=== */
+var MA_MO_QLTB = "UVJpbkxnT0hXNUJMdVQzX2Z0X3N5VTdfVzd6MzZDeTVoYTlyZmtrVTZfUy1VTTE3dTZRN1drUzg1WF95S0NPUHY0THliY3lmS0E";
 (function() {
-  function thoat(html) { var e = document.getElementById("tb"); if (e) e.innerHTML = html; }   // dừng lại, KHÔNG chuyển trang, để người dùng thấy ngay chỗ sai
-  function e(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
-  var tho = String(DIA_CHI_QLTB || "").replace(/^\s+|\s+$/g, "");
-  var u = tho.replace(/[?#].*$/, "").replace(/\/+$/, "");          // bỏ phần ?... hoặc #... dính theo, bỏ dấu / thừa ở cuối (lỗi hay gặp khi dán)
-  var hop = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_\-]{20,}\/(exec|dev)$/.test(u);
+  function thoat(html) { var e = document.getElementById("tb"); if (e) e.innerHTML = html; }   // dừng lại, KHÔNG chuyển trang, để thấy ngay chỗ sai
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+  function giaiMa(k) {   // phải khớp giaiMaVo trong chon-tep.html
+    try {
+      var dev = /\.d$/.test(k), b = k.replace(/\.d$/, "").replace(/-/g, "+").replace(/_/g, "/");
+      while (b.length % 4) b += "=";
+      var id = atob(b).split("").reverse().join("");
+      return /^[A-Za-z0-9_\-]{20,}$/.test(id) ? "https://" + atob("c2NyaXB0Lmdvb2dsZS5jb20=") + "/macros/s/" + id + "/" + (dev ? "dev" : "exec") : "";
+    } catch (e) { return ""; }
+  }
+  var tho = String(MA_MO_QLTB || "").replace(/\s+/g, "");
+  var u = "";
+  if (/^https:\/\//.test(tho)) {   // dán cả địa chỉ: bỏ phần ?... #... và dấu / thừa
+    u = tho.replace(/[?#].*$/, "").replace(/\/+$/, "");
+    if (!/^https:\/\/[a-z.]+\/macros\/s\/[A-Za-z0-9_\-]{20,}\/(exec|dev)$/.test(u) || u.indexOf("https://" + atob("c2NyaXB0Lmdvb2dsZS5jb20=") + "/") !== 0) u = "";
+  } else if (tho) u = giaiMa(tho);
   var daLuu = ""; try { daLuu = localStorage.getItem("qltb_vo_url") || ""; } catch (ex) { daLuu = ""; }
-  if (tho && !hop && !daLuu) {   // có dán địa chỉ nhưng SAI định dạng, và máy này cũng chưa từng nhớ địa chỉ nào khác -> dừng lại, chỉ rõ chỗ sai thay vì âm thầm chuyển trang
-    thoat("Địa chỉ dán vào dòng <code>DIA_CHI_QLTB</code> trong file index.html chưa đúng.<br>" +
-      "Phải bắt đầu bằng <code>https://script.google.com/macros/s/</code> và kết thúc bằng <code>/exec</code> (không khoảng trắng, không dấu / ở cuối, không phải link GitHub Pages).<br>" +
-      "Địa chỉ hiện đang ghi: <code>" + e(tho) + "</code>");
+  if (tho && !u && !daLuu) {
+    thoat("Mã mở QLTB ở dòng <code>MA_MO_QLTB</code> trong file index.html chưa đúng.<br>Hãy chép lại mã ở QLTB → ⚙️ → 🔟 (phần sau <code>k=</code>).<br>Đang ghi: <code>" + esc(tho) + "</code>");
     window.QLTB_LOI_VAO = { dich: "", hop: false, loi: true };   // chỉ để chạy thử tự động
     return;
   }
-  var dich = "chon-tep.html#m=vo" + (hop ? "&u=" + encodeURIComponent(u) : "");
+  // Ghi thẳng địa chỉ vào bộ nhớ của trang (cùng tên miền với trang vỏ) rồi chuyển sang trang vỏ KHÔNG kèm tham số nào:
+  // thanh địa chỉ chỉ hiện ".../chon-tep.html#m=vo". Bộ nhớ bị chặn (hiếm) thì mới gửi kèm mã (k=), trang vỏ sẽ tự xoá ngay.
+  var luuDuoc = false;
+  if (u) { try { localStorage.setItem("qltb_vo_url", u); luuDuoc = localStorage.getItem("qltb_vo_url") === u; } catch (ex2) { luuDuoc = false; } }
+  var dich = "chon-tep.html#m=vo" + (u && !luuDuoc && tho && !/^https:/.test(tho) ? "&k=" + encodeURIComponent(tho) : "");
   var lk = document.getElementById("lk"); if (lk) lk.href = dich;
-  window.QLTB_LOI_VAO = { dich: dich, hop: hop };   // chỉ để chạy thử tự động
-  try { location.replace(dich); } catch (ex2) {}
+  window.QLTB_LOI_VAO = { dich: dich, hop: !!u };   // chỉ để chạy thử tự động
+  try { location.replace(dich); } catch (ex3) {}
 })();
 </script>
 </body>
