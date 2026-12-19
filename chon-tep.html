@@ -30,11 +30,20 @@
   body.vo #vo_khung { position:fixed; left:0; top:0; width:100%; height:100%; border:0; }
   body.vo .the { position:fixed; right:12px; bottom:12px; width:min(380px,94vw); max-height:60vh; overflow:auto; z-index:9; text-align:left; padding:12px 14px; display:none; box-shadow:0 6px 24px rgba(0,0,0,.22); }
   body.vo .the.hien { display:block; }
+  /* 2.9 — thu gọn ô theo dõi thành biểu tượng ⚠️ (mặc định trên điện thoại / màn hình hẹp); bấm biểu tượng để mở, nút "Thu gọn" để đóng lại */
+  #vo_icon, #vo_thu { display:none; }
+  body.vo.vo-gon .the.hien { display:none; }
+  body.vo.vo-gon .the.hien ~ #vo_icon { display:flex; }
+  #vo_icon { position:fixed; right:12px; bottom:12px; z-index:10; width:48px; height:48px; margin:0; padding:0; border-radius:50%; align-items:center; justify-content:center;
+    font-size:24px; line-height:1; background:#ffb300; color:#3b2a00; border:2px solid #fff; box-shadow:0 4px 14px rgba(0,0,0,.3); animation:voNhay 2.4s ease-in-out 3; }
+  @keyframes voNhay { 0%,100% { transform:scale(1); } 50% { transform:scale(1.12); } }
+  body.vo #vo_thu { display:block; float:right; margin:-4px -6px 4px 8px; padding:4px 10px; font-size:13px; font-weight:600; background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:8px; }
   body.vo h1 { font-size:14px; } body.vo .nho { font-size:12px; } body.vo .ten { margin-top:6px; font-size:13px; } body.vo .hang { padding:6px 0; } body.vo .hang b { font-size:13px; }
 </style>
 </head>
 <body>
 <div class="the">
+  <button id="vo_thu" type="button" title="Thu gọn thành biểu tượng ⚠️">▾ Thu gọn</button>
   <h1 id="tieu">Chọn tệp</h1>
   <div class="nho" id="mota"></div>
   <button id="nut" type="button" disabled>Chọn tệp…</button>
@@ -43,6 +52,7 @@
   <div class="ten" id="kq"></div>
   <div class="nho" id="gui" style="margin-top:12px"></div>
 </div>
+<button id="vo_icon" type="button" title="Theo dõi thư mục: có cảnh báo — bấm để xem" aria-label="Xem cảnh báo theo dõi thư mục">⚠️</button>
 <script>
 /* Trang chọn tệp cho QLTB (tĩnh, không máy chủ, không lưu hay gửi dữ liệu đi đâu).
    Ba chế độ (QLTB mở trang này kèm phần sau dấu # : t=mã lượt, l=loại mục, n=tên mục, x=đuôi file, o=địa chỉ trang QLTB sẽ nhận tệp, m=chế độ):
@@ -52,7 +62,7 @@
    - m=quet        Quét: với từng mục, dùng tay cầm đã nhớ, mở thư mục năm › tháng THEO TÊN, tìm file đúng ngày, rồi chuyển RIÊNG file đó về QLTB.
    Không có máy chủ nào ở đây: mọi thao tác đọc thư mục/tệp diễn ra trong trình duyệt của bạn, không có gì được tải lên mạng. */
 (function() {
-  var PHIEN_BAN = "2.8";
+  var PHIEN_BAN = "2.9";
   // Chỉ gửi tệp về trang của Google Apps Script (hoặc máy chạy thử) — không gửi cho bất kỳ trang nào khác
   var ORIGIN_HOP_LE = /^(https:\/\/[a-z0-9.-]+\.googleusercontent\.com|https:\/\/script\.google\.com|https:\/\/[a-z0-9.-]+\.google\.com|https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
   var $ = function(id) { return document.getElementById(id); };
@@ -353,6 +363,7 @@
   function cheDoTheoDoi(laVo) {
     var NHO_R = 340, NHO_C = 190, LON_R = 580, LON_C = 540;
     var MOTA = laVo ? "Chỉ đọc tên file tại máy này, không tải gì lên." : "Để cửa sổ này mở (thu nhỏ được). Chỉ đọc tên file tại máy này, không tải gì lên.";
+    if (laVo && typeof window.showDirectoryPicker !== "function") MOTA = "Trình duyệt này (điện thoại, hoặc không phải Chrome/Edge máy tính) không đọc được thư mục trên máy, nên không tự quét được. Trên điện thoại hãy dùng chế độ ✋ Thủ công (chọn từng file).";
     function kichThuoc(r, c) { if (laVo) return; try { window.resizeTo(r, c); } catch (e) {} }
     function hienLop(b) { if (!laVo) return; var e = document.querySelector(".the"); if (e) { if (b) e.className = "the hien"; else e.className = "the"; } }
     if (!laVo) document.body.classList.add("nho");
@@ -454,7 +465,22 @@
       return /^[A-Za-z0-9_\-]{20,}$/.test(id) ? "https://script.google.com/macros/s/" + id + "/" + (dev ? "dev" : "exec") : "";
     } catch (e) { return ""; }
   }
+  // 2.9 — ô theo dõi trên trang vỏ: gọn (chỉ biểu tượng ⚠️) hay mở. Nhớ lựa chọn của người dùng trên máy này; chưa chọn thì
+  // điện thoại / màn hình hẹp mặc định GỌN (ô che gần hết màn hình), máy tính mặc định MỞ (thường cần bấm cấp quyền thư mục).
+  function voGon(b, nho) {
+    document.body.classList.toggle("vo-gon", !!b);
+    if (nho) { try { localStorage.setItem("qltb_vo_gon", b ? "1" : "0"); } catch (e) {} }
+  }
+  function voGonMacDinh() {
+    var v = ""; try { v = localStorage.getItem("qltb_vo_gon") || ""; } catch (e) { v = ""; }
+    if (v === "1" || v === "0") return v === "1";
+    var hep = false; try { hep = window.matchMedia("(max-width: 700px), (pointer: coarse)").matches; } catch (e2) { hep = (window.innerWidth || 1000) <= 700; }
+    return hep;
+  }
   function cheDoVo() {
+    voGon(voGonMacDinh(), false);
+    $("vo_icon").onclick = function() { voGon(false, true); };
+    $("vo_thu").onclick = function() { voGon(true, true); };
     var KHOA = "qltb_vo_url", u = String(tham.u || "") || giaiMaVo(String(tham.k || ""));
     if (/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_\-]{20,}\/(exec|dev)(\?.*)?$/.test(u)) { try { localStorage.setItem(KHOA, u); } catch (e) {} }
     else { u = ""; try { u = localStorage.getItem(KHOA) || ""; } catch (e2) { u = ""; } }
