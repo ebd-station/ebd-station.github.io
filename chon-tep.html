@@ -62,7 +62,7 @@
    - m=quet        Quét: với từng mục, dùng tay cầm đã nhớ, mở thư mục năm › tháng THEO TÊN, tìm file đúng ngày, rồi chuyển RIÊNG file đó về QLTB.
    Không có máy chủ nào ở đây: mọi thao tác đọc thư mục/tệp diễn ra trong trình duyệt của bạn, không có gì được tải lên mạng. */
 (function() {
-  var PHIEN_BAN = "2.9";
+  var PHIEN_BAN = "3.0";
   // Chỉ gửi tệp về trang của Google Apps Script (hoặc máy chạy thử) — không gửi cho bất kỳ trang nào khác
   var ORIGIN_HOP_LE = /^(https:\/\/[a-z0-9.-]+\.googleusercontent\.com|https:\/\/script\.google\.com|https:\/\/[a-z0-9.-]+\.google\.com|https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
   var $ = function(id) { return document.getElementById(id); };
@@ -477,7 +477,15 @@
     var hep = false; try { hep = window.matchMedia("(max-width: 700px), (pointer: coarse)").matches; } catch (e2) { hep = (window.innerWidth || 1000) <= 700; }
     return hep;
   }
+  // Tên tab: QLTB (Admin đặt ở ⚙️) báo lên; lưu lại để lần sau mở trang có đúng tên ngay, không nháy tên mặc định
+  function datTieuDe(t) {
+    t = String(t == null ? "" : t).replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+    if (!t || t.length > 80) return;
+    try { document.title = t; } catch (e) {}
+    try { localStorage.setItem("qltb_tieu_de", t); } catch (e2) {}
+  }
   function cheDoVo() {
+    try { var tl = localStorage.getItem("qltb_tieu_de"); if (tl) document.title = tl; } catch (e) {}
     voGon(voGonMacDinh(), false);
     $("vo_icon").onclick = function() { voGon(false, true); };
     $("vo_thu").onclick = function() { voGon(true, true); };
@@ -491,7 +499,7 @@
     $("nut").style.display = "none";
     $("tieu").textContent = "Theo dõi thư mục";
     if (!u) { document.body.classList.remove("vo"); thongBao("mota", "Thiếu địa chỉ ứng dụng QLTB. Hãy mở lại bằng đường dẫn ở QLTB → ⚙️ → 🔟 (mục “Địa chỉ mở QLTB không cần cửa sổ phụ”).", "loi"); return; }
-    try { document.title = "QLTB — Trạm biến áp"; } catch (e3) {}
+    try { var tn = ""; try { tn = localStorage.getItem("qltb_tieu_de") || ""; } catch (e4) {} document.title = tn || "QLTB — Trạm biến áp"; } catch (e3) {}   // tên Admin đã đặt (nhớ từ lần trước); chưa có thì tên mặc định
     var kh = document.createElement("iframe");
     kh.id = "vo_khung"; kh.title = "QLTB"; kh.setAttribute("allow", "clipboard-read; clipboard-write; fullscreen"); kh.src = u;
     document.body.insertBefore(kh, document.body.firstChild);
@@ -514,8 +522,14 @@
     }, 20000);
     window.addEventListener("message", function(ev) {
       var d = ev && ev.data;
-      if (!d || typeof d !== "object" || d.kind !== "qltb-vo-xinchao") return;
+      if (!d || typeof d !== "object") return;
+      if (d.kind === "qltb-tieu-de") {   // Admin vừa đổi tên tab trong QLTB: chỉ nhận từ đúng khung QLTB đã chào
+        if (ev.source && ev.source === opener && ORIGIN_HOP_LE.test(String(ev.origin))) datTieuDe(d.tieuDe);
+        return;
+      }
+      if (d.kind !== "qltb-vo-xinchao") return;
       if (!ev.source || !ORIGIN_HOP_LE.test(String(ev.origin)) || !d.token) return;   // chỉ nhận lời chào từ chính trang QLTB của Google
+      datTieuDe(d.tieuDe);
       clearTimeout(canh); daBat = true;
       opener = ev.source; dich = ev.origin; token = String(d.token).slice(0, 80);      // QLTB trong khung tải lại thì chào lại: nối vào khung mới
       if (nhung) { gui({ kind: "qltb-chon-tep-san-sang", token: token, phienBan: PHIEN_BAN, nhung: true }); return; }
