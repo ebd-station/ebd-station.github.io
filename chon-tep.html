@@ -62,7 +62,7 @@
    - m=quet        Quét: với từng mục, dùng tay cầm đã nhớ, mở thư mục năm › tháng THEO TÊN, tìm file đúng ngày, rồi chuyển RIÊNG file đó về QLTB.
    Không có máy chủ nào ở đây: mọi thao tác đọc thư mục/tệp diễn ra trong trình duyệt của bạn, không có gì được tải lên mạng. */
 (function() {
-  var PHIEN_BAN = "3.1";
+  var PHIEN_BAN = "3.3";
   // Chỉ gửi tệp về trang của Google Apps Script (hoặc máy chạy thử) — không gửi cho bất kỳ trang nào khác
   var ORIGIN_HOP_LE = /^(https:\/\/[a-z0-9.-]+\.googleusercontent\.com|https:\/\/script\.google\.com|https:\/\/[a-z0-9.-]+\.google\.com|https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
   var $ = function(id) { return document.getElementById(id); };
@@ -218,6 +218,22 @@
     return kq({ tt: "ok", file: dsF[0], soUngVien: dsF.length });
   }
 
+  // ---- 3.2: đọc NỘI DUNG file của ngày T ở mục l (quét chuyên sâu). Chỉ file Excel đúng ngày (như khi quét), tối đa 20 MB. ----
+  async function docNoiDung(d) {
+    var l = String(d.l || ""), T = { y: +d.y, m: +d.m, d: +d.d };
+    if (!NHAN[l]) return { ok: false, thongDiep: "mục không hợp lệ." };
+    if (!(T.y > 2000 && T.m >= 1 && T.m <= 12 && T.d >= 1 && T.d <= 31)) return { ok: false, thongDiep: "ngày không hợp lệ." };
+    var h = await docHandleTd(l);
+    if (!h) return { ok: false, thongDiep: "chưa chọn thư mục mẹ." };
+    if ((await hoiQuyen(h)) !== "granted") return { ok: false, thongDiep: "chưa được cấp quyền đọc thư mục." };
+    var r = await quetThuMuc(h, T, l);
+    if (r.tt !== "ok") return { ok: false, thongDiep: r.thongDiep || "không tìm thấy file." };
+    var f = r.file;
+    if (f.size > 20 * 1024 * 1024) return { ok: false, thongDiep: "file lớn hơn 20 MB." };
+    var buf = await f.arrayBuffer();
+    return { ok: true, ten: f.name, size: f.size, lastModified: f.lastModified, buf: buf };
+  }
+
   // ---- 3.1: GHI file báo cáo vừa tạo vào thư mục mẹ (mục 1. Báo cáo ngày trước) ----
   // Đi đúng thư mục năm › tháng của ngày T như khi quét; chưa có thư mục năm/tháng thì tạo theo mẫu tên của thư mục sẵn có
   // (vd "Năm 2025" -> "Năm 2026", "Tháng 11" -> "Tháng 12", "11" -> "12"). Trùng tên file thì thêm " (2)", " (3)"…
@@ -274,11 +290,32 @@
     throw new Error("quá nhiều file trùng tên");
   }
   function tenTepHopLe(t) { t = String(t || "").replace(/[\\\/:*?"<>|\u0000-\u001f]/g, "_").trim(); return /\.xlsx$/i.test(t) && t.length <= 150 ? t : ""; }
+  // Dữ liệu file từ QLTB: ArrayBuffer, hoặc mảng byte (Uint8Array… — thư viện Excel trả dạng này). Không dùng instanceof (khác cửa sổ).
+  function thanhBuf(b) {
+    try {
+      var k = Object.prototype.toString.call(b);
+      if (k === "[object ArrayBuffer]") return b;
+      if (b && b.buffer && Object.prototype.toString.call(b.buffer) === "[object ArrayBuffer]" && typeof b.byteLength === "number") return b.buffer.slice(b.byteOffset || 0, (b.byteOffset || 0) + b.byteLength);
+    } catch (e) {}
+    return null;
+  }
+  var luuCuoi = null;   // file báo cáo vừa lưu (để mở thư mục chứa nó)
+  // Mở hộp thoại của Windows ngay tại thư mục chứa file vừa lưu (trình duyệt không được tự mở File Explorer)
+  async function moThuMucVuaLuu() {
+    if (!luuCuoi) return { ok: false, thongDiep: "chưa có file nào vừa lưu." };
+    if (typeof window.showOpenFilePicker !== "function") return { ok: false, thongDiep: "trình duyệt này không mở được thư mục." };
+    try { await window.showOpenFilePicker({ id: "qltb_bc_vualuu", startIn: luuCuoi.file || luuCuoi.dir, multiple: false }); return { ok: true }; }
+    catch (e) {
+      if (e && e.name === "AbortError") return { ok: true };   // người dùng xem xong rồi bấm Hủy/đóng
+      return { ok: false, canBam: true, thongDiep: "trình duyệt cần một cú bấm ngay tại trang theo dõi thư mục để mở thư mục." };
+    }
+  }
   async function ghiBaoCao(d, xinQuyen) {
     var l = "bao_cao_cu", T = { y: +d.y, m: +d.m, d: +d.d }, ten = tenTepHopLe(d.ten);
     if (!ten) return { ok: false, ly: "ten", thongDiep: "tên file không hợp lệ." };
     if (!(T.y > 2000 && T.m >= 1 && T.m <= 12 && T.d >= 1 && T.d <= 31)) return { ok: false, ly: "ngay", thongDiep: "ngày báo cáo không hợp lệ." };
-    if (!(d.buf instanceof ArrayBuffer) || d.buf.byteLength < 4 || d.buf.byteLength > 20 * 1024 * 1024) return { ok: false, ly: "file", thongDiep: "dữ liệu file không hợp lệ." };
+    var buf = thanhBuf(d.buf);
+    if (!buf || buf.byteLength < 4 || buf.byteLength > 20 * 1024 * 1024) return { ok: false, ly: "file", thongDiep: "dữ liệu file không hợp lệ." };
     var h = await docHandleTd(l);
     if (!h) return { ok: false, ly: "chua_chon", thongDiep: "trình duyệt này chưa chọn thư mục mẹ cho mục 1. Báo cáo ngày trước." };
     var q = "prompt"; try { q = await h.queryPermission({ mode: "readwrite" }); } catch (e) { q = "prompt"; }
@@ -288,8 +325,9 @@
     if (dich.loi) return { ok: false, ly: "sai_thu_muc", thongDiep: dich.loi };
     var tenCuoi = await tenKhongTrung(dich.h, ten);
     var fh = await dich.h.getFileHandle(tenCuoi, { create: true }), w = await fh.createWritable();
-    await w.write(d.buf); await w.close();
-    return { ok: true, ten: tenCuoi, duongDan: dich.chuoi.concat([tenCuoi]).join(" › "), trung: tenCuoi !== ten };
+    await w.write(buf); await w.close();
+    luuCuoi = { dir: dich.h, file: fh, duong: dich.chuoi.concat([tenCuoi]) };
+    return { ok: true, ten: tenCuoi, duongDan: dich.chuoi.concat([tenCuoi]).join(" › "), chuoi: dich.chuoi.concat([tenCuoi]), trung: tenCuoi !== ten };
   }
 
   // ---- Nhớ "tay cầm" thư mục mẹ (IndexedDB của trang này) ----
@@ -436,7 +474,7 @@
   // cmd "quet" = quét đầy đủ như khi bấm Tạo báo cáo (gửi nội dung file đúng ngày về QLTB) rồi quay lại theo dõi; cmd "huy" bỏ lượt quét; cmd "dong" đóng cửa sổ.
   function cheDoTheoDoi(laVo) {
     var NHO_R = 340, NHO_C = 190, LON_R = 580, LON_C = 540;
-    var MOTA = laVo ? "Chỉ đọc tên file tại máy này, không tải gì lên." : "Để cửa sổ này mở (thu nhỏ được). Chỉ đọc tên file tại máy này, không tải gì lên.";
+    var MOTA = laVo ? "Chỉ đọc file tại máy này (tên file; nội dung nếu bật quét chuyên sâu), không tải gì lên máy chủ." : "Để cửa sổ này mở (thu nhỏ được). Chỉ đọc file tại máy này (tên file; nội dung nếu bật quét chuyên sâu), không tải gì lên máy chủ.";
     if (laVo && typeof window.showDirectoryPicker !== "function") MOTA = "Trình duyệt này (điện thoại, hoặc không phải Chrome/Edge máy tính) không đọc được thư mục trên máy, nên không tự quét được. Trên điện thoại hãy dùng chế độ ✋ Thủ công (chọn từng file).";
     function kichThuoc(r, c) { if (laVo) return; try { window.resizeTo(r, c); } catch (e) {} }
     function hienLop(b) { if (!laVo) return; var e = document.querySelector(".the"); if (e) { if (b) e.className = "the hien"; else e.className = "the"; } }
@@ -444,7 +482,7 @@
     $("tieu").textContent = laVo ? "Theo dõi thư mục" : "Theo dõi thư mục — QLTB";
     $("nut").style.display = "none";
     thongBao("mota", MOTA);
-    var box = $("ds"), cuoi = {}, bangQuet = null, dangKiem = false, hang = {}, choGhi = null;
+    var box = $("ds"), cuoi = {}, bangQuet = null, dangKiem = false, hang = {}, choGhi = null, choMo = false;
     async function capQuyenGhi() {
       try { var h = await docHandleTd("bao_cao_cu"); if (h && (await h.requestPermission({ mode: "readwrite" })) === "granted") { choGhi = null; thongBao("gui", "✅ Đã cho phép ghi. Quay lại QLTB, bấm lại “Tải file báo cáo”.", "ok"); } } catch (e) {}
       veLai();
@@ -471,6 +509,16 @@
         dg.querySelector(".tt").textContent = "🔒 Cần cho phép GHI vào thư mục “" + (choGhi.thuMuc || "") + "” để lưu file báo cáo.";
         var bg = document.createElement("button"); bg.type = "button"; bg.textContent = "Cho phép ghi"; bg.addEventListener("click", capQuyenGhi);
         dg.querySelector(".nutHang").appendChild(bg); box.appendChild(dg);
+      }
+      if (choMo && luuCuoi) {   // 3.3: QLTB xin mở thư mục nhưng trình duyệt đòi cú bấm tại trang này
+        var dm = document.createElement("div"); dm.className = "hang"; dm.innerHTML = "<b></b><span class='tt ok'></span><div class='nutHang'></div>";
+        dm.firstChild.textContent = "Báo cáo đã lưu";
+        dm.querySelector(".tt").textContent = luuCuoi.duong.join(" › ");
+        var bm = document.createElement("button"); bm.type = "button"; bm.textContent = "📂 Mở thư mục";
+        bm.addEventListener("click", function() { moThuMucVuaLuu().then(function() { choMo = false; veLai(); }); });
+        var bd = document.createElement("button"); bd.type = "button"; bd.textContent = "Đóng";
+        bd.addEventListener("click", function() { choMo = false; veLai(); });
+        dm.querySelector(".nutHang").appendChild(bm); dm.querySelector(".nutHang").appendChild(bd); box.appendChild(dm);
       }
       hienLop(box.children.length > 0);   // trang vỏ: chỉ hiện ô nhỏ khi có mục chưa chọn thư mục / chưa cấp quyền
     }
@@ -530,6 +578,17 @@
         qx = bangQuet = { ct: null };
         var ct = cheDoQuet({ cau: d.cau || {}, token: String(d.token), xong: function() { bangQuet = null; kichThuoc(NHO_R, NHO_C); $("tieu").textContent = laVo ? "Theo dõi thư mục" : "Theo dõi thư mục — QLTB"; thongBao("mota", MOTA); thongBao("gui", ""); $("ds").textContent = ""; veLai(); } });
         if (ct) qx.ct = ct; else { bangQuet = null; kichThuoc(NHO_R, NHO_C); veLai(); }
+      }
+      else if (d.cmd === "doc") {   // 3.2: quét CHUYÊN SÂU — đọc nội dung đúng file của ngày (chỉ khi QLTB bật quét chuyên sâu) để QLTB kiểm tra ngay trong trình duyệt
+        docNoiDung(d).then(function(r) { return r; }, function(e) { return { ok: false, thongDiep: "lỗi khi đọc file: " + ((e && e.message) || e) }; }).then(function(r) {
+          r.kind = "qltb-td-doc-kq"; r.token = token; r.reqId = d.reqId; r.l = d.l; gui(r);
+        });
+      }
+      else if (d.cmd === "mo") {   // 3.3: mở thư mục chứa file báo cáo vừa lưu
+        moThuMucVuaLuu().then(function(r) {
+          if (!r.ok && r.canBam) { choMo = true; veLai(); }
+          r.kind = "qltb-td-mo-kq"; r.token = token; r.reqId = d.reqId; gui(r);
+        });
       }
       else if (d.cmd === "ghi") {   // 3.1: lưu file báo cáo vừa tạo vào thư mục mẹ của mục 1
         ghiBaoCao(d, true).then(function(r) { return r; }, function(e) { return { ok: false, ly: "loi", thongDiep: "lỗi khi ghi file: " + ((e && e.message) || e) }; }).then(function(r) {
@@ -630,7 +689,7 @@
     });
   }
   var viecTheoDoi = false;
-  window.QLTB_CHON_TEP = { phienBan: PHIEN_BAN, thamSo: thamSo, khopNgay: khopNgay, ngayTuTen: ngayTuTen, quetThuMuc: quetThuMuc, ghi: { thayNam: thayNam, thayThang: thayThang, timThuMucGhi: timThuMucGhi, tenKhongTrung: tenKhongTrung, ghiBaoCao: ghiBaoCao }, thayDocHandle: function(f) { docHandleTd = f; } };   // thayDocHandle: chỉ để chạy thử tự động
+  window.QLTB_CHON_TEP = { phienBan: PHIEN_BAN, thamSo: thamSo, khopNgay: khopNgay, ngayTuTen: ngayTuTen, quetThuMuc: quetThuMuc, ghi: { thayNam: thayNam, thayThang: thayThang, timThuMucGhi: timThuMucGhi, tenKhongTrung: tenKhongTrung, ghiBaoCao: ghiBaoCao }, docNoiDung: docNoiDung, thanhBuf: thanhBuf, moThuMucVuaLuu: moThuMucVuaLuu, thayDocHandle: function(f) { docHandleTd = f; } };   // thayDocHandle: chỉ để chạy thử tự động
   window.addEventListener("hashchange", function() { location.reload(); });   // cửa sổ được dùng lại cho lượt khác
 
   // ---- khởi động ----
