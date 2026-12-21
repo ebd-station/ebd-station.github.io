@@ -57,7 +57,7 @@
 /* Trang chọn tệp cho QLTB (tĩnh, không máy chủ, không lưu hay gửi dữ liệu đi đâu).
    Ba chế độ (QLTB mở trang này kèm phần sau dấu # : t=mã lượt, l=loại mục, n=tên mục, x=đuôi file, o=địa chỉ trang QLTB sẽ nhận tệp, m=chế độ):
    - (không có m)  Chọn 1 tệp: mở hộp chọn tệp CỦA RIÊNG từng mục (nhớ thư mục lần chọn trước), rồi chuyển tệp về QLTB.
-   - m=thumuc      Chọn THƯ MỤC MẸ cho 1 mục: trình duyệt cấp quyền đọc thư mục; "tay cầm" thư mục được nhớ vĩnh viễn trên máy này (IndexedDB), chỉ gửi về QLTB TÊN thư mục.
+   - m=thumuc      Chọn THƯ MỤC cho 1 mục: trình duyệt cấp quyền đọc thư mục; "tay cầm" thư mục được nhớ vĩnh viễn trên máy này (IndexedDB), chỉ gửi về QLTB TÊN thư mục.
    - m=theodoi     (2.5) Cửa sổ THEO DÕI ở lại: QLTB gửi lệnh định kỳ, trang trả trạng thái nhẹ (tên / dung lượng / giờ sửa), khi bấm Tạo báo cáo thì quét đầy đủ ngay trong cửa sổ này.
    - m=quet        Quét: với từng mục, dùng tay cầm đã nhớ, mở thư mục năm › tháng THEO TÊN, tìm file đúng ngày, rồi chuyển RIÊNG file đó về QLTB.
    Không có máy chủ nào ở đây: mọi thao tác đọc thư mục/tệp diễn ra trong trình duyệt của bạn, không có gì được tải lên mạng. */
@@ -119,7 +119,7 @@
   $("nut").addEventListener("click", chon);
 
   // =====================================================================================
-  // Phần mới (2.0): thư mục mẹ — nhớ vĩnh viễn trên máy này, quét năm › tháng theo tên
+  // Phần mới (2.0): thư mục — nhớ vĩnh viễn trên máy này, quét năm › tháng theo tên
   // =====================================================================================
   var che = tham.m || "";
   var NHAN = { bao_cao_cu: "1. Báo cáo ngày trước", chi_so: "2. Chỉ số chốt công tơ", thong_so: "3. Thông số vận hành", phu_tai: "4. Phụ tải đầu nguồn" };
@@ -177,7 +177,7 @@
     return { thuMuc: thuMuc, tep: tep };
   }
   function tenNamCo(ds) { return ds.map(function(x) { return x.name; }).sort().reverse().slice(0, 6).join(", "); }
-  // Tìm file của ngày T trong thư mục mẹ `goc`. Chấp nhận: mẹ ⊃ năm ⊃ tháng ⊃ file, hoặc chính thư mục năm / thư mục tháng được chọn.
+  // Tìm file của ngày T trong thư mục `goc`. Chấp nhận: mẹ ⊃ năm ⊃ tháng ⊃ file, hoặc chính thư mục năm / thư mục tháng được chọn.
   // Trả { tt: "ok"|"khong_thay"|"sai_thu_muc", ... }. Chỉ MỞ ĐÚNG những file có tên trùng ngày (thường 1 file).
   async function quetThuMuc(goc, T, l) {
     var ts0 = thamSo(goc.name), con = await lietKe(goc), cur = goc, curCon = con, chuoi = [goc.name], iNam = -1, iThang = -1, x;
@@ -185,10 +185,10 @@
     var conNam = con.thuMuc.map(function(d) { return { d: d, p: thamSo(d.name) }; }).filter(function(z) { return z.p.y !== null; });
     if (conNam.length) {
       var kh = conNam.filter(function(z) { return z.p.y === T.y; }).sort(function(a, b) { return (a.p.m === null ? 0 : 1) - (b.p.m === null ? 0 : 1); });   // ưu tiên thư mục chỉ ghi năm
-      if (!kh.length) return kq({ tt: "sai_thu_muc", thongDiep: "trong thư mục “" + goc.name + "” không có thư mục năm " + T.y + " (đang có: " + tenNamCo(conNam.map(function(z) { return z.d; })) + "). Hãy chọn lại thư mục mẹ/thư mục năm " + T.y + "." });
+      if (!kh.length) return kq({ tt: "sai_thu_muc", thongDiep: "trong thư mục “" + goc.name + "” không có thư mục năm " + T.y + " (đang có: " + tenNamCo(conNam.map(function(z) { return z.d; })) + "). Hãy chọn lại thư mục/thư mục năm " + T.y + "." });
       x = kh[0]; cur = x.d.h; chuoi.push(x.d.name); iNam = chuoi.length - 1; curCon = await lietKe(cur);
     } else if (ts0.y !== null && ts0.m === null) {
-      if (ts0.y !== T.y) return kq({ tt: "sai_thu_muc", thongDiep: "thư mục “" + goc.name + "” là của năm " + ts0.y + ", cần năm " + T.y + ". Hãy chọn lại thư mục mẹ/thư mục năm " + T.y + "." });
+      if (ts0.y !== T.y) return kq({ tt: "sai_thu_muc", thongDiep: "thư mục “" + goc.name + "” là của năm " + ts0.y + ", cần năm " + T.y + ". Hãy chọn lại thư mục/thư mục năm " + T.y + "." });
       iNam = 0;
     }
     var conThang = curCon.thuMuc.map(function(d) { return { d: d, p: thamSo(d.name) }; }).filter(function(z) { return z.p.m !== null && (z.p.y === null || z.p.y === T.y); });
@@ -200,7 +200,7 @@
     } else {
       var pc = thamSo(cur.name);
       if (pc.m !== null && (cur !== goc || !curCon.thuMuc.length)) {   // chính thư mục được chọn (hoặc thư mục năm) là thư mục tháng
-        if (pc.m !== T.m || (pc.y !== null && pc.y !== T.y)) return kq({ tt: "sai_thu_muc", thongDiep: "thư mục “" + cur.name + "” là của tháng " + pc.m + (pc.y ? "/" + pc.y : "") + ", cần tháng " + T.m + "/" + T.y + ". Hãy chọn thư mục mẹ (chứa các thư mục tháng) hoặc thư mục năm." });
+        if (pc.m !== T.m || (pc.y !== null && pc.y !== T.y)) return kq({ tt: "sai_thu_muc", thongDiep: "thư mục “" + cur.name + "” là của tháng " + pc.m + (pc.y ? "/" + pc.y : "") + ", cần tháng " + T.m + "/" + T.y + ". Hãy chọn thư mục (chứa các thư mục tháng) hoặc thư mục năm." });
         iThang = chuoi.length - 1;
       }
       tep = curCon.tep;
@@ -224,7 +224,7 @@
     if (!NHAN[l]) return { ok: false, thongDiep: "mục không hợp lệ." };
     if (!(T.y > 2000 && T.m >= 1 && T.m <= 12 && T.d >= 1 && T.d <= 31)) return { ok: false, thongDiep: "ngày không hợp lệ." };
     var h = await docHandleTd(l);
-    if (!h) return { ok: false, thongDiep: "chưa chọn thư mục mẹ." };
+    if (!h) return { ok: false, thongDiep: "chưa chọn thư mục." };
     if ((await hoiQuyen(h)) !== "granted") return { ok: false, thongDiep: "chưa được cấp quyền đọc thư mục." };
     var r = await quetThuMuc(h, T, l);
     if (r.tt !== "ok") return { ok: false, thongDiep: r.thongDiep || "không tìm thấy file." };
@@ -234,7 +234,7 @@
     return { ok: true, ten: f.name, size: f.size, lastModified: f.lastModified, buf: buf };
   }
 
-  // ---- 3.1: GHI file báo cáo vừa tạo vào thư mục mẹ (mục 1. Báo cáo ngày trước) ----
+  // ---- 3.1: GHI file báo cáo vừa tạo vào thư mục (mục 1. Báo cáo ngày trước) ----
   // Đi đúng thư mục năm › tháng của ngày T như khi quét; chưa có thư mục năm/tháng thì tạo theo mẫu tên của thư mục sẵn có
   // (vd "Năm 2025" -> "Năm 2026", "Tháng 11" -> "Tháng 12", "11" -> "12"). Trùng tên file thì thêm " (2)", " (3)"…
   function thayNam(ten, cu, moi) { var r = String(ten).replace(new RegExp("(^|\\D)" + cu + "(?!\\d)"), "$1" + moi); return r !== String(ten) ? r : String(moi); }
@@ -264,7 +264,7 @@
         cur = await goc.getDirectoryHandle(tenNam, { create: true }); chuoi.push(tenNam);
       }
     } else if (ts0.y !== null && ts0.m === null && ts0.y !== T.y) {
-      return { loi: "thư mục mẹ “" + goc.name + "” là của năm " + ts0.y + ", báo cáo là năm " + T.y + "." };
+      return { loi: "thư mục “" + goc.name + "” là của năm " + ts0.y + ", báo cáo là năm " + T.y + "." };
     }
     var dsThang = (await conThangCua(cur)).filter(function(z) { return z.p.y === null || z.p.y === T.y; });
     if (dsThang.length || mauThang) {
@@ -343,7 +343,7 @@
     var buf = thanhBuf(d.buf);
     if (!buf || buf.byteLength < 4 || buf.byteLength > 20 * 1024 * 1024) return { ok: false, ly: "file", thongDiep: "dữ liệu file không hợp lệ." };
     var h = await docHandleTd(l);
-    if (!h) return { ok: false, ly: "chua_chon", thongDiep: "trình duyệt này chưa chọn thư mục mẹ cho mục 1. Báo cáo ngày trước." };
+    if (!h) return { ok: false, ly: "chua_chon", thongDiep: "trình duyệt này chưa chọn thư mục cho mục 1. Báo cáo ngày trước." };
     var q = "prompt"; try { q = await h.queryPermission({ mode: "readwrite" }); } catch (e) { q = "prompt"; }
     if (q !== "granted" && xinQuyen) { try { q = await h.requestPermission({ mode: "readwrite" }); } catch (e2) { q = "prompt"; } }
     if (q !== "granted") return { ok: false, ly: "chua_quyen", thuMuc: h.name, thongDiep: "chưa được cho phép GHI vào thư mục “" + h.name + "”." };
@@ -368,7 +368,7 @@
     return { ok: true, ten: tenCuoi, duongDan: dich.chuoi.concat([tenCuoi]).join(" › "), chuoi: dich.chuoi.concat([tenCuoi]), trung: !d.ghiDe && tenCuoi !== ten, ghiDe: !!d.ghiDe };
   }
 
-  // ---- Nhớ "tay cầm" thư mục mẹ (IndexedDB của trang này) ----
+  // ---- Nhớ "tay cầm" thư mục (IndexedDB của trang này) ----
   function khoaTd(l) { return "td_" + l; }
   function docHandleTd(l) {
     return moDb().then(function(db) {
@@ -400,11 +400,11 @@
     return "Không chọn được thư mục: " + ((e && e.message) || e);
   }
 
-  // ---- Chế độ m=thumuc: chọn thư mục mẹ cho một mục ----
+  // ---- Chế độ m=thumuc: chọn thư mục cho một mục ----
   function cheDoThuMuc() {
-    $("tieu").textContent = "Chọn thư mục mẹ: " + (NHAN[loai] || ten);
-    thongBao("mota", "Chọn thư mục mẹ của mục này (thư mục chứa các thư mục năm › tháng › file Excel từng ngày; chọn thư mục năm cũng được). Trang chỉ ghi nhớ quyền đọc thư mục trên máy này — không có file nào được tải lên.");
-    $("nut").textContent = "Chọn thư mục mẹ…"; $("nut").disabled = false;
+    $("tieu").textContent = "Chọn thư mục: " + (NHAN[loai] || ten);
+    thongBao("mota", "Chọn thư mục của mục này (thư mục chứa các thư mục năm › tháng › file Excel từng ngày; chọn thư mục năm cũng được). Trang chỉ ghi nhớ quyền đọc thư mục trên máy này — không có file nào được tải lên.");
+    $("nut").textContent = "Chọn thư mục…"; $("nut").disabled = false;
     $("nut").onclick = async function() {
       $("nut").disabled = true; thongBao("gui", "");
       try {
@@ -426,10 +426,10 @@
     var cau = (opt && opt.cau) || {}; if (!opt) { try { cau = JSON.parse(tham.s || "{}"); } catch (e) {} }
     var tk = (opt && opt.token) || token, huyRoi = false;
     var ds = (cau.s || []).filter(function(s) { return s && NHAN[s.l] && s.y > 2000 && s.m >= 1 && s.m <= 12 && s.d >= 1 && s.d <= 31; });
-    $("tieu").textContent = "Quét thư mục mẹ" + (cau.ng ? " — ngày báo cáo " + cau.ng : "");
+    $("tieu").textContent = "Quét thư mục" + (cau.ng ? " — ngày báo cáo " + cau.ng : "");
     $("nut").style.display = "none";
     if (!ds.length) { thongBao("mota", "Không có mục nào cần quét.", "loi"); return; }
-    thongBao("mota", "Trang đang tìm file đúng ngày trong từng thư mục mẹ. Chỉ đọc tại máy này, không tải lên đâu cả.");
+    thongBao("mota", "Trang đang tìm file đúng ngày trong từng thư mục. Chỉ đọc tại máy này, không tải lên đâu cả.");
     var KQ = {}, DANG = {}, hang = {}, dongRoi = false;
     var box = $("ds");
     ds.forEach(function(s) {
@@ -477,13 +477,13 @@
       try { r = await quetThuMuc(h, T, s.l); } catch (e) { r = { tt: "loi", thongDiep: "lỗi khi đọc thư mục: " + ((e && e.message) || e) }; }
       r.thuMuc = h.name; KQ[s.l] = r;
       if (r.tt === "ok") { datHang(s, "✅ ", "ok"); veDuong(hang[s.l].querySelector(".tt"), r.chuoi, r.iNam, r.iThang); if (r.soUngVien > 1) hang[s.l].querySelector(".tt").appendChild(document.createTextNode(" (có " + r.soUngVien + " bản trùng ngày, lấy bản sửa gần nhất)")); }
-      else if (r.tt === "sai_thu_muc") datHang(s, "❌ " + r.thongDiep + (s.khoa ? " Thư mục mẹ đang bị khóa: cần quản trị viên mở khóa mới đổi được." : ""), "loi", [{ nhan: "Chọn lại thư mục mẹ…", fn: function() { chonLai(s); } }]);
+      else if (r.tt === "sai_thu_muc") datHang(s, "❌ " + r.thongDiep + (s.khoa ? " Thư mục đang bị khóa: cần quản trị viên mở khóa mới đổi được." : ""), "loi", [{ nhan: "Chọn lại thư mục…", fn: function() { chonLai(s); } }]);
       else datHang(s, "❌ " + r.thongDiep + (r.moiNhat ? " File mới nhất đang có: " + r.moiNhat.ten + " (ngày " + p2(r.moiNhat.d) + "/" + p2(r.moiNhat.m) + ")." : ""), "loi");
       kiemTraXong();
     }
     async function chonLai(s) {
       try { var r = await chonThuMucMoi(s.l, s.khoa ? s.ten : ""); await quetMuc(s, r.h); }
-      catch (e) { var m = loiChonThuMuc(e); if (m) datHang(s, "❌ " + m, "loi", [{ nhan: "Chọn lại thư mục mẹ…", fn: function() { chonLai(s); } }]); else xuLy(s); }
+      catch (e) { var m = loiChonThuMuc(e); if (m) datHang(s, "❌ " + m, "loi", [{ nhan: "Chọn lại thư mục…", fn: function() { chonLai(s); } }]); else xuLy(s); }
     }
     async function capQuyen(s, h) {
       var q = "denied"; try { q = await h.requestPermission({ mode: "read" }); } catch (e) {}
@@ -494,7 +494,7 @@
       if (DANG[s.l]) return; DANG[s.l] = true;
       try {
         var h = await docHandleTd(s.l);
-        if (!h) { KQ[s.l] = { tt: "chua_chon", thongDiep: "trình duyệt này chưa được chọn thư mục mẹ cho mục này." }; datHang(s, "⚠️ " + (s.ten ? "Thư mục mẹ “" + s.ten + "” chưa được cấp quyền trên trình duyệt này." : "Chưa chọn thư mục mẹ cho mục này."), "canh", [{ nhan: "Chọn thư mục mẹ…", fn: function() { chonLai(s); } }]); kiemTraXong(); return; }
+        if (!h) { KQ[s.l] = { tt: "chua_chon", thongDiep: "trình duyệt này chưa được chọn thư mục cho mục này." }; datHang(s, "⚠️ " + (s.ten ? "Thư mục “" + s.ten + "” chưa được cấp quyền trên trình duyệt này." : "Chưa chọn thư mục cho mục này."), "canh", [{ nhan: "Chọn thư mục…", fn: function() { chonLai(s); } }]); kiemTraXong(); return; }
         var q = await hoiQuyen(h);
         if (q !== "granted") { KQ[s.l] = { tt: "chua_quyen", thongDiep: "chưa được cấp quyền đọc thư mục “" + h.name + "”.", thuMuc: h.name }; datHang(s, "🔒 Cần cho phép đọc thư mục “" + h.name + "”. Khi Chrome hỏi, chọn “Allow on every visit” (cho phép mỗi lần truy cập) để lần sau không hỏi lại.", "canh", [{ nhan: "Cho phép đọc", fn: function() { capQuyen(s, h); } }]); kiemTraXong(); return; }
         await quetMuc(s, h);
@@ -536,12 +536,12 @@
         var d = document.createElement("div"); d.className = "hang"; d.innerHTML = "<b></b><span class='tt'></span><div class='nutHang'></div>";
         d.firstChild.textContent = NHAN[l];
         var tt = d.querySelector(".tt"), lop = "", nd = "";
-        if (k.tt === "chua_chon") { lop = "canh"; nd = "⚠️ Chưa chọn thư mục mẹ trên trình duyệt này."; }
+        if (k.tt === "chua_chon") { lop = "canh"; nd = "⚠️ Chưa chọn thư mục trên trình duyệt này."; }
         else if (k.tt === "chua_quyen") { lop = "canh"; nd = "🔒 Cần cho phép đọc thư mục “" + (k.thuMuc || "") + "”."; var b = document.createElement("button"); b.type = "button"; b.textContent = "Cho phép đọc"; b.addEventListener("click", function() { b.disabled = true; capQuyen(l); }); d.querySelector(".nutHang").appendChild(b); }
         else { lop = "loi"; nd = "❌ " + (k.thongDiep || "chưa có file"); }
         tt.textContent = nd; tt.className = "tt " + lop; box.appendChild(d);
       });
-      if (choGhi) {   // 3.1: QLTB muốn lưu báo cáo vào thư mục mẹ nhưng chưa được quyền GHI -> nút cấp quyền (phải bấm ngay tại trang này)
+      if (choGhi) {   // 3.1: QLTB muốn lưu báo cáo vào thư mục nhưng chưa được quyền GHI -> nút cấp quyền (phải bấm ngay tại trang này)
         var dg = document.createElement("div"); dg.className = "hang"; dg.innerHTML = "<b></b><span class='tt canh'></span><div class='nutHang'></div>";
         dg.firstChild.textContent = "Lưu báo cáo";
         dg.querySelector(".tt").textContent = "🔒 Cần cho phép GHI vào thư mục “" + (choGhi.thuMuc || "") + "” để lưu file báo cáo.";
@@ -574,7 +574,7 @@
           var s = ds[i], o = { l: s.l, tt: "chua_chon" };
           try {
             var h = await docHandleTd(s.l);
-            if (!h) { o.tt = "chua_chon"; o.thongDiep = "trình duyệt này chưa được chọn thư mục mẹ cho mục này."; }
+            if (!h) { o.tt = "chua_chon"; o.thongDiep = "trình duyệt này chưa được chọn thư mục cho mục này."; }
             else {
               o.thuMuc = h.name;
               if ((await hoiQuyen(h)) !== "granted") { o.tt = "chua_quyen"; o.thongDiep = "chưa được cấp quyền đọc thư mục “" + h.name + "”."; }
@@ -628,7 +628,7 @@
           r.kind = "qltb-td-mo-kq"; r.token = token; r.reqId = d.reqId; gui(r);
         });
       }
-      else if (d.cmd === "ghi") {   // 3.1: lưu file báo cáo vừa tạo vào thư mục mẹ của mục 1
+      else if (d.cmd === "ghi") {   // 3.1: lưu file báo cáo vừa tạo vào thư mục của mục 1
         ghiBaoCao(d, true).then(function(r) { return r; }, function(e) { return { ok: false, ly: "loi", thongDiep: "lỗi khi ghi file: " + ((e && e.message) || e) }; }).then(function(r) {
           if (r.ly === "chua_quyen") choGhi = { thuMuc: r.thuMuc }; else if (r.ok) choGhi = null;
           veLai();
