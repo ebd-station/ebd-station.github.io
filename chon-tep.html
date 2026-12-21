@@ -62,7 +62,7 @@
    - m=quet        Quét: với từng mục, dùng tay cầm đã nhớ, mở thư mục năm › tháng THEO TÊN, tìm file đúng ngày, rồi chuyển RIÊNG file đó về QLTB.
    Không có máy chủ nào ở đây: mọi thao tác đọc thư mục/tệp diễn ra trong trình duyệt của bạn, không có gì được tải lên mạng. */
 (function() {
-  var PHIEN_BAN = "3.3";
+  var PHIEN_BAN = "3.4";
   // Chỉ gửi tệp về trang của Google Apps Script (hoặc máy chạy thử) — không gửi cho bất kỳ trang nào khác
   var ORIGIN_HOP_LE = /^(https:\/\/[a-z0-9.-]+\.googleusercontent\.com|https:\/\/script\.google\.com|https:\/\/[a-z0-9.-]+\.google\.com|https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
   var $ = function(id) { return document.getElementById(id); };
@@ -299,16 +299,42 @@
     } catch (e) {}
     return null;
   }
-  var luuCuoi = null;   // file báo cáo vừa lưu (để mở thư mục chứa nó)
-  // Mở hộp thoại của Windows ngay tại thư mục chứa file vừa lưu (trình duyệt không được tự mở File Explorer)
-  async function moThuMucVuaLuu() {
-    if (!luuCuoi) return { ok: false, thongDiep: "chưa có file nào vừa lưu." };
-    if (typeof window.showOpenFilePicker !== "function") return { ok: false, thongDiep: "trình duyệt này không mở được thư mục." };
-    try { await window.showOpenFilePicker({ id: "qltb_bc_vualuu", startIn: luuCuoi.file || luuCuoi.dir, multiple: false }); return { ok: true }; }
+  var luuCuoi = null;   // file báo cáo vừa lưu / đã có sẵn (để mở thư mục chứa nó)
+  // 3.4: File Explorer do phần mềm máy trạm QLTB-TaiTep (≥ 3.3.2) mở hộ qua cầu nối 127.0.0.1 — chỉ chạy trên chính máy này.
+  // Không có phần mềm (máy khác / chưa mở) -> dùng hộp thoại của trình duyệt như cũ.
+  var CONG_PM = 48302, GOC_PM = "http://127.0.0.1:" + CONG_PM;
+  async function moBangPhanMem(duong) {
+    if (!duong || typeof fetch !== "function") return null;
+    var ctl = typeof AbortController === "function" ? new AbortController() : null, tm = null;
+    try {
+      if (ctl) tm = setTimeout(function() { ctl.abort(); }, 60000);   // lần đầu Chrome có thể hỏi “cho phép truy cập ứng dụng trên thiết bị” — chờ người dùng trả lời
+      var r = await fetch(GOC_PM + "/mo-thu-muc", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ duong: String(duong) }), signal: ctl ? ctl.signal : undefined });
+      var j = null; try { j = await r.json(); } catch (e1) {}
+      return j && typeof j === "object" ? j : { ok: false, thongDiep: "phần mềm máy trạm trả lời không hợp lệ." };
+    } catch (e) { return null; }
+    finally { if (tm) clearTimeout(tm); }
+  }
+  // Mở thư mục chứa file báo cáo: ưu tiên File Explorer (nhờ phần mềm máy trạm); không được thì mở hộp thoại của Windows ngay tại thư mục đó
+  async function moThuMucVuaLuu(duong) {
+    if (!luuCuoi) return { ok: false, thongDiep: "chưa có file báo cáo nào." };
+    if (duong) luuCuoi.duongDay = String(duong);
+    var pm = await moBangPhanMem(luuCuoi.duongDay);
+    if (pm && pm.ok) return { ok: true, cach: "explorer" };
+    var luuY = pm ? ("phần mềm máy trạm không mở được: " + (pm.thongDiep || "lỗi")) : "chưa kết nối được phần mềm QLTB-TaiTep trên máy này";
+    if (typeof window.showOpenFilePicker !== "function") return { ok: false, thongDiep: luuY + "; trình duyệt này không mở được thư mục." };
+    try { await window.showOpenFilePicker({ id: "qltb_bc_vualuu", startIn: luuCuoi.file || luuCuoi.dir, multiple: false }); return { ok: true, cach: "hop_thoai", luuY: luuY }; }
     catch (e) {
-      if (e && e.name === "AbortError") return { ok: true };   // người dùng xem xong rồi bấm Hủy/đóng
-      return { ok: false, canBam: true, thongDiep: "trình duyệt cần một cú bấm ngay tại trang theo dõi thư mục để mở thư mục." };
+      if (e && e.name === "AbortError") return { ok: true, cach: "hop_thoai", luuY: luuY };   // người dùng xem xong rồi bấm Hủy/đóng
+      return { ok: false, canBam: true, luuY: luuY, thongDiep: "trình duyệt cần một cú bấm ngay tại trang theo dõi thư mục để mở thư mục." };
     }
+  }
+  // 3.4: file báo cáo của ngày đã có trong thư mục năm › tháng? Ưu tiên đúng tên; không có thì file Excel có ngày khớp trong tên
+  async function timTepTrung(dir, ten, T) {
+    if (await coTep(dir, ten)) return ten;
+    var ds = [];
+    try { for await (var e of dir.entries()) { var n = e[0]; if (e[1].kind === "file" && /\.xls[xm]?$/i.test(n) && !/^~\$/.test(n) && khopNgay(n, T)) ds.push(n); } } catch (er) {}
+    ds.sort();
+    return ds[0] || null;
   }
   async function ghiBaoCao(d, xinQuyen) {
     var l = "bao_cao_cu", T = { y: +d.y, m: +d.m, d: +d.d }, ten = tenTepHopLe(d.ten);
@@ -323,11 +349,23 @@
     if (q !== "granted") return { ok: false, ly: "chua_quyen", thuMuc: h.name, thongDiep: "chưa được cho phép GHI vào thư mục “" + h.name + "”." };
     var dich = await timThuMucGhi(h, T);
     if (dich.loi) return { ok: false, ly: "sai_thu_muc", thongDiep: dich.loi };
-    var tenCuoi = await tenKhongTrung(dich.h, ten);
+    var tenCuoi;
+    if (d.ghiDe) {   // 3.4: người dùng chọn GHI ĐÈ file đã có (đúng tên file đã có)
+      tenCuoi = tenTepHopLe(d.tenDe) || ten;
+      if (!/\.xlsx$/i.test(tenCuoi)) tenCuoi = ten;
+    } else if (d.kiemTrung) {   // 3.4: đã có file báo cáo của ngày này -> KHÔNG ghi, báo về để QLTB hỏi Hủy / Ghi đè / Mở thư mục
+      var cu = await timTepTrung(dich.h, ten, T);
+      if (cu) {
+        var fhc = null; try { fhc = await dich.h.getFileHandle(cu); } catch (e3) {}
+        luuCuoi = { dir: dich.h, file: fhc, duong: dich.chuoi.concat([cu]) };
+        return { ok: false, ly: "trung", ten: cu, duongDan: dich.chuoi.concat([cu]).join(" › "), chuoi: dich.chuoi.concat([cu]), dungTen: cu === ten, ghiDeDuoc: /\.xlsx$/i.test(cu) };
+      }
+      tenCuoi = ten;
+    } else tenCuoi = await tenKhongTrung(dich.h, ten);   // QLTB bản cũ: trùng tên thì thêm " (2)"…
     var fh = await dich.h.getFileHandle(tenCuoi, { create: true }), w = await fh.createWritable();
     await w.write(buf); await w.close();
     luuCuoi = { dir: dich.h, file: fh, duong: dich.chuoi.concat([tenCuoi]) };
-    return { ok: true, ten: tenCuoi, duongDan: dich.chuoi.concat([tenCuoi]).join(" › "), chuoi: dich.chuoi.concat([tenCuoi]), trung: tenCuoi !== ten };
+    return { ok: true, ten: tenCuoi, duongDan: dich.chuoi.concat([tenCuoi]).join(" › "), chuoi: dich.chuoi.concat([tenCuoi]), trung: !d.ghiDe && tenCuoi !== ten, ghiDe: !!d.ghiDe };
   }
 
   // ---- Nhớ "tay cầm" thư mục mẹ (IndexedDB của trang này) ----
@@ -512,7 +550,7 @@
       }
       if (choMo && luuCuoi) {   // 3.3: QLTB xin mở thư mục nhưng trình duyệt đòi cú bấm tại trang này
         var dm = document.createElement("div"); dm.className = "hang"; dm.innerHTML = "<b></b><span class='tt ok'></span><div class='nutHang'></div>";
-        dm.firstChild.textContent = "Báo cáo đã lưu";
+        dm.firstChild.textContent = "File báo cáo";
         dm.querySelector(".tt").textContent = luuCuoi.duong.join(" › ");
         var bm = document.createElement("button"); bm.type = "button"; bm.textContent = "📂 Mở thư mục";
         bm.addEventListener("click", function() { moThuMucVuaLuu().then(function() { choMo = false; veLai(); }); });
@@ -585,7 +623,7 @@
         });
       }
       else if (d.cmd === "mo") {   // 3.3: mở thư mục chứa file báo cáo vừa lưu
-        moThuMucVuaLuu().then(function(r) {
+        moThuMucVuaLuu(d.duong).then(function(r) {
           if (!r.ok && r.canBam) { choMo = true; veLai(); }
           r.kind = "qltb-td-mo-kq"; r.token = token; r.reqId = d.reqId; gui(r);
         });
@@ -689,7 +727,7 @@
     });
   }
   var viecTheoDoi = false;
-  window.QLTB_CHON_TEP = { phienBan: PHIEN_BAN, thamSo: thamSo, khopNgay: khopNgay, ngayTuTen: ngayTuTen, quetThuMuc: quetThuMuc, ghi: { thayNam: thayNam, thayThang: thayThang, timThuMucGhi: timThuMucGhi, tenKhongTrung: tenKhongTrung, ghiBaoCao: ghiBaoCao }, docNoiDung: docNoiDung, thanhBuf: thanhBuf, moThuMucVuaLuu: moThuMucVuaLuu, thayDocHandle: function(f) { docHandleTd = f; } };   // thayDocHandle: chỉ để chạy thử tự động
+  window.QLTB_CHON_TEP = { phienBan: PHIEN_BAN, thamSo: thamSo, khopNgay: khopNgay, ngayTuTen: ngayTuTen, quetThuMuc: quetThuMuc, ghi: { thayNam: thayNam, thayThang: thayThang, timThuMucGhi: timThuMucGhi, tenKhongTrung: tenKhongTrung, timTepTrung: timTepTrung, ghiBaoCao: ghiBaoCao }, docNoiDung: docNoiDung, thanhBuf: thanhBuf, moThuMucVuaLuu: moThuMucVuaLuu, moBangPhanMem: moBangPhanMem, thayDocHandle: function(f) { docHandleTd = f; } };   // thayDocHandle: chỉ để chạy thử tự động
   window.addEventListener("hashchange", function() { location.reload(); });   // cửa sổ được dùng lại cho lượt khác
 
   // ---- khởi động ----
