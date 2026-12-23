@@ -62,7 +62,7 @@
    - m=quet        Quét: với từng mục, dùng tay cầm đã nhớ, mở thư mục năm › tháng THEO TÊN, tìm file đúng ngày, rồi chuyển RIÊNG file đó về QLTB.
    Không có máy chủ nào ở đây: mọi thao tác đọc thư mục/tệp diễn ra trong trình duyệt của bạn, không có gì được tải lên mạng. */
 (function() {
-  var PHIEN_BAN = "3.4";
+  var PHIEN_BAN = "3.5";
   // Chỉ gửi tệp về trang của Google Apps Script (hoặc máy chạy thử) — không gửi cho bất kỳ trang nào khác
   var ORIGIN_HOP_LE = /^(https:\/\/[a-z0-9.-]+\.googleusercontent\.com|https:\/\/script\.google\.com|https:\/\/[a-z0-9.-]+\.google\.com|https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
   var $ = function(id) { return document.getElementById(id); };
@@ -303,24 +303,37 @@
   // 3.4: File Explorer do phần mềm máy trạm QLTB-TaiTep (≥ 3.3.2) mở hộ qua cầu nối 127.0.0.1 — chỉ chạy trên chính máy này.
   // Không có phần mềm (máy khác / chưa mở) -> dùng hộp thoại của trình duyệt như cũ.
   var CONG_PM = 48302, GOC_PM = "http://127.0.0.1:" + CONG_PM;
-  async function moBangPhanMem(duong) {
-    if (!duong || typeof fetch !== "function") return null;
+  // Quyền "truy cập ứng dụng trên thiết bị" (Local Network Access) của Chrome: denied -> bỏ qua ngay; đang chờ hỏi mà cửa sổ
+  // này bị ẩn (người dùng không thấy hộp hỏi) -> bỏ qua ngay để QLTB nhờ máy chủ chuyển lệnh, khỏi chờ vô ích.
+  async function quyenMangCucBo() {
+    var ten = ["local-network-access", "loopback-network", "local-network"];
+    for (var i = 0; i < ten.length; i++) {
+      try { var q = await navigator.permissions.query({ name: ten[i] }); if (q && q.state) return q.state; } catch (e) {}
+    }
+    return "";
+  }
+  async function moBangPhanMem(duong, chuoi) {
+    if ((!duong && !(chuoi && chuoi.length)) || typeof fetch !== "function") return null;
+    var q = await quyenMangCucBo();
+    if (q === "denied") return { ok: false, chan: true, thongDiep: "Chrome đang chặn trang này truy cập ứng dụng trên thiết bị" };
+    if (q === "prompt" && document.hidden) return null;
     var ctl = typeof AbortController === "function" ? new AbortController() : null, tm = null;
     try {
-      if (ctl) tm = setTimeout(function() { ctl.abort(); }, 60000);   // lần đầu Chrome có thể hỏi “cho phép truy cập ứng dụng trên thiết bị” — chờ người dùng trả lời
-      var r = await fetch(GOC_PM + "/mo-thu-muc", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ duong: String(duong) }), signal: ctl ? ctl.signal : undefined });
+      if (ctl) tm = setTimeout(function() { ctl.abort(); }, q === "prompt" ? 30000 : 6000);   // đang hỏi quyền: chờ người dùng bấm Cho phép
+      var r = await fetch(GOC_PM + "/mo-thu-muc", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ duong: String(duong || ""), chuoi: chuoi || [] }), signal: ctl ? ctl.signal : undefined });
       var j = null; try { j = await r.json(); } catch (e1) {}
       return j && typeof j === "object" ? j : { ok: false, thongDiep: "phần mềm máy trạm trả lời không hợp lệ." };
     } catch (e) { return null; }
     finally { if (tm) clearTimeout(tm); }
   }
   // Mở thư mục chứa file báo cáo: ưu tiên File Explorer (nhờ phần mềm máy trạm); không được thì mở hộp thoại của Windows ngay tại thư mục đó
-  async function moThuMucVuaLuu(duong) {
+  async function moThuMucVuaLuu(duong, khongHopThoai, chuoi) {
+    if (duong) { if (!luuCuoi) luuCuoi = {}; luuCuoi.duongDay = String(duong); }
     if (!luuCuoi) return { ok: false, thongDiep: "chưa có file báo cáo nào." };
-    if (duong) luuCuoi.duongDay = String(duong);
-    var pm = await moBangPhanMem(luuCuoi.duongDay);
-    if (pm && pm.ok) return { ok: true, cach: "explorer" };
-    var luuY = pm ? ("phần mềm máy trạm không mở được: " + (pm.thongDiep || "lỗi")) : "chưa kết nối được phần mềm QLTB-TaiTep trên máy này";
+    var pm = await moBangPhanMem(luuCuoi.duongDay, chuoi || luuCuoi.duong);
+    if (pm && pm.ok) return { ok: true, cach: "explorer", duong: pm.duong || "" };
+    var luuY = pm ? ((pm.chan ? "" : "phần mềm máy trạm không mở được: ") + (pm.thongDiep || "lỗi")) : "chưa kết nối trực tiếp được phần mềm QLTB-TaiTep trên máy này";
+    if (khongHopThoai) return { ok: false, ly: "pm", luuY: luuY, chan: !!(pm && pm.chan) };   // 3.5: QLTB tự nhờ máy chủ chuyển lệnh — KHÔNG mở hộp thoại chọn file
     if (typeof window.showOpenFilePicker !== "function") return { ok: false, thongDiep: luuY + "; trình duyệt này không mở được thư mục." };
     try { await window.showOpenFilePicker({ id: "qltb_bc_vualuu", startIn: luuCuoi.file || luuCuoi.dir, multiple: false }); return { ok: true, cach: "hop_thoai", luuY: luuY }; }
     catch (e) {
@@ -623,7 +636,7 @@
         });
       }
       else if (d.cmd === "mo") {   // 3.3: mở thư mục chứa file báo cáo vừa lưu
-        moThuMucVuaLuu(d.duong).then(function(r) {
+        moThuMucVuaLuu(d.duong, !!d.khongHopThoai, Array.isArray(d.chuoi) ? d.chuoi.map(String).slice(0, 8) : null).then(function(r) {
           if (!r.ok && r.canBam) { choMo = true; veLai(); }
           r.kind = "qltb-td-mo-kq"; r.token = token; r.reqId = d.reqId; gui(r);
         });
